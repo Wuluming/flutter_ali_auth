@@ -1,7 +1,6 @@
 package com.fluttercandies.flutter_ali_auth.mask;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -12,20 +11,15 @@ import com.fluttercandies.flutter_ali_auth.utils.Constant;
 import com.fluttercandies.flutter_ali_auth.R;
 import com.mobile.auth.gatewayauth.PhoneNumberAuthHelper;
 
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
-
 public class DecoyMaskActivity extends Activity {
-
 
     public static final String TAG = DecoyMaskActivity.class.getSimpleName();
 
-//    public static boolean isRunning = false;
+    private boolean isFinishing = false;
+    public boolean isPause = false;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
-//        isRunning = true;
         Log.i(TAG, "onCreate");
         AuthClient authClient = AuthClient.getInstance();
         AuthClient.decoyMaskActivity = this;
@@ -35,12 +29,15 @@ public class DecoyMaskActivity extends Activity {
         } else {
             overridePendingTransition(R.anim.slide_up, R.anim.stay_animation);
         }
+
         PhoneNumberAuthHelper authHelper = authClient.mAuthHelper;
+
+        // 重新设置 listener，确保回调能正确触发
+        authHelper.setAuthListener(authClient.getTokenResultListener());
+
         authHelper.getLoginToken(this.getBaseContext(), authClient.getLoginTimeout());
         super.onCreate(savedInstanceState);
     }
-
-    boolean isPause = false;
 
     @Override
     protected void onPause() {
@@ -52,24 +49,18 @@ public class DecoyMaskActivity extends Activity {
     @Override
     protected void onResume() {
         Log.i(TAG, "onResume");
-
         if (isPause) {
-            //TopActivityBack
-            Runnable runnable = new Runnable() {
-                @Override
-                public void run() {
-                    finish();
-                }
-            };
-            ScheduledExecutorService scheduledExecutorService = Executors.newScheduledThreadPool(1);
-            scheduledExecutorService.schedule(runnable, 0, TimeUnit.MILLISECONDS);
+            finish();
         }
         super.onResume();
     }
 
-
     @Override
     public void finish() {
+        if (isFinishing) {
+            return;
+        }
+        isFinishing = true;
         super.finish();
         Log.i(TAG, "finish");
         AuthClient.decoyMaskActivity = null;
@@ -78,6 +69,5 @@ public class DecoyMaskActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-//        isRunning = false;
     }
 }

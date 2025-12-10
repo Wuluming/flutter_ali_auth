@@ -76,7 +76,7 @@ public class AuthClient {
 
     }
 
-    public static Activity decoyMaskActivity;
+    public static DecoyMaskActivity decoyMaskActivity;
 
     public static AuthClient getInstance() {
         if (instance == null) {
@@ -221,7 +221,7 @@ public class AuthClient {
      * 拉起登录授权页面并获取Token
      */
     public void getLoginToken(Object arguments, @NonNull MethodChannel.Result result) {
-        if (Objects.isNull(mAuthHelper) || !sdkAvailable) {
+        if (Objects.isNull(mAuthHelper)) {
             AuthResponseModel responseModel = AuthResponseModel.initFailed(initFailedMsg);
             result.error(responseModel.getResultCode(), responseModel.getMsg(), null);
             return;
@@ -248,6 +248,7 @@ public class AuthClient {
         tokenResultListener = new TokenResultListener() {
             @Override
             public void onTokenSuccess(String s) {
+                Log.d(TAG, "getLoginToken onTokenSuccess: " + s);
                 activity.runOnUiThread(() -> {
                     TokenRet tokenRet;
                     try {
@@ -262,15 +263,18 @@ public class AuthClient {
                                 mAuthHelper.quitLoginPage();
                                 mAuthHelper.setAuthListener(null);
                                 clearCached();
-                            } else if (ResultCode.CODE_ERROR_FUNCTION_TIME_OUT.equals(tokenRet.getCode())
-                                    || ResultCode.MSG_ERROR_START_AUTHPAGE_FAIL.equals(tokenRet.getCode())) {
-                                if (decoyMaskActivity != null) {
+                            } else {
+                                // 非成功状态，检查授权页是否弹出
+                                Log.d(TAG, "onTokenSuccess 非成功状态, decoyMaskActivity=" + decoyMaskActivity + ", isPause=" + (decoyMaskActivity != null ? decoyMaskActivity.isPause : "null"));
+                                if (decoyMaskActivity != null && !decoyMaskActivity.isPause) {
+                                    // 授权页没有弹出，关闭遮罩
+                                    Log.d(TAG, "关闭遮罩");
                                     decoyMaskActivity.finish();
-
                                 }
                             }
                             Log.d(TAG, "onTokenSuccess: " + tokenRet);
                         } else {
+                            Log.d(TAG, "onTokenSuccess s is null or empty, 关闭遮罩");
                             if (decoyMaskActivity != null) {
                                 decoyMaskActivity.finish();
 
@@ -307,8 +311,13 @@ public class AuthClient {
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
+                // 确保在主线程关闭 DecoyMaskActivity
                 if (decoyMaskActivity != null) {
-                    decoyMaskActivity.finish();
+                    decoyMaskActivity.runOnUiThread(() -> {
+                        if (decoyMaskActivity != null) {
+                            decoyMaskActivity.finish();
+                        }
+                    });
                 }
                 mAuthHelper.setAuthListener(null);
                 clearCached();
@@ -321,9 +330,8 @@ public class AuthClient {
     }
 
     public void getLoginTokenWithConfig(Object arguments, @NonNull MethodChannel.Result result) {
-        if (Objects.isNull(mAuthHelper) || !sdkAvailable) {
+        if (Objects.isNull(mAuthHelper)) {
             AuthResponseModel responseModel = AuthResponseModel.initFailed(initFailedMsg);
-//            eventSink.success(authResponseModel.toJson());
             result.error(responseModel.getResultCode(), responseModel.getMsg(), null);
             return;
         }
@@ -375,11 +383,11 @@ public class AuthClient {
                                 mAuthHelper.quitLoginPage();
                                 mAuthHelper.setAuthListener(null);
                                 clearCached();
-                            } else if (ResultCode.CODE_ERROR_FUNCTION_TIME_OUT.equals(tokenRet.getCode())
-                                    || ResultCode.MSG_ERROR_START_AUTHPAGE_FAIL.equals(tokenRet.getCode())) {
-                                if (decoyMaskActivity != null) {
+                            } else {
+                                // 非成功状态，检查授权页是否弹出
+                                if (decoyMaskActivity != null && !decoyMaskActivity.isPause) {
+                                    // 授权页没有弹出，关闭遮罩
                                     decoyMaskActivity.finish();
-
                                 }
                             }
                             Log.i(TAG, "onTokenSuccess tokenRet:" + tokenRet);
@@ -404,10 +412,6 @@ public class AuthClient {
             @Override
             public void onTokenFailed(String s) {
                 Log.w(TAG, "getLoginTokenWithConfig onTokenFailed:" + s + " ," + "DecoyMaskActivity.isRunning:" + decoyMaskActivity);
-                if (decoyMaskActivity != null) {
-                    decoyMaskActivity.finish();
-
-                }
                 TokenRet tokenRet;
                 try {
                     tokenRet = TokenRet.fromJson(s);
@@ -421,8 +425,13 @@ public class AuthClient {
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
+                // 确保在主线程关闭 DecoyMaskActivity
                 if (decoyMaskActivity != null) {
-                    decoyMaskActivity.finish();
+                    decoyMaskActivity.runOnUiThread(() -> {
+                        if (decoyMaskActivity != null) {
+                            decoyMaskActivity.finish();
+                        }
+                    });
                 }
                 mAuthHelper.setAuthListener(null);
                 clearCached();
@@ -481,6 +490,10 @@ public class AuthClient {
 
     public Integer getLoginTimeout() {
         return mLoginTimeout;
+    }
+
+    public TokenResultListener getTokenResultListener() {
+        return tokenResultListener;
     }
 
     public MethodChannel getChannel() {
